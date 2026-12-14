@@ -108,6 +108,67 @@ Without a password at hand, `install.sql` plus a throwaway row in
 `user_sessions` and an HS256 token signed with the deployment's `keys/jwt.key`
 gives the same read-back; delete the session row when done. Never print the key.
 
+## Naming the target when a template starts a task
+
+A template is written once for every engagement, so its goal names no host. The
+server refuses a task goal that names no target, with:
+
+> goal names no target: include the URL/host/IP/path under test (or the literal
+> marker \[targetless\] for target-less analysis tasks)
+
+Prepend the target when instantiating, and keep the template text below it:
+
+```text
+Target: https://shop.example.com.au
+
+Objective: drive the authentication and access-control frontier to covered ...
+```
+
+The same line at the top of the description tells the planner which company
+scope and asset graph to bind the run to.
+
+## Before a browser-using template runs
+
+Template 5 browses the login surface, and any run that has to clear a CAPTCHA,
+an email code or a 2FA prompt needs the same tools. Two deployment settings decide
+whether those tools reach the agent, and both live in the database rather than in a
+file:
+
+- **Agent visibility.** Each agent that may browse needs a row in
+  `agent_visibility` for `resource_kind='mcp'` and the id of the seeded `browser`
+  server. A worker without that row is handed no browser tools at all: its tool list
+  carries no browser entry, so it falls back to HTTP probing and cannot do the login
+  or CAPTCHA work the template asks for. The roles are configured on the
+  Agents page, so a role that was set up before the browser MCP existed has no row.
+  `POST /api/visibility/toggle` adds one; note that `agent_id` is a JSON string and
+  the field that carries the decision is `visible`:
+
+  ```json
+  {"agent_id": "4", "kind": "mcp", "resource_id": 2, "visible": true}
+  ```
+
+- **The stdio transport.** With `ARTEX_SANDBOX=required` the panel starts no agent
+  controlled stdio server, so tool discovery on the `browser` row answers:
+  > stdio MCP servers are not started on the panel while ARTEX_SANDBOX=required;
+  > configure an administrator MCP runtime profile on the runner; discovery takes
+  > place in a task
+
+  That is expected. Give the runner a profile that points `browser` at an image
+  carrying Playwright MCP and its Chromium (see `docs/MCP-CONTAINERS.md`), and each
+  run gets a private browser. `mcp_tools_cache` stays empty for that server until a
+  task performs the discovery, which is why the MCP page can list no tools while
+  tasks browse fine.
+
+`ARTEX_SHARED_BROWSER=true` swaps the private browser for one panel-hosted browser
+with the live view and take-over in Function -> Browser. It is the right choice for
+a supervised session that has to clear a CAPTCHA or an OTP. It is the wrong choice
+under concurrency: the browser carries one profile at a time, so a second run on a
+different profile restarts it and the first run's navigation dies with
+`TimeoutError: browserBackend.callTool: Timeout 30000ms exceeded`. Measured on this
+deployment: 5 browser results with 3 such failures while a shared browser was
+restarting under a concurrent sweep, and 15 browser results with no failures across
+the runs that each had a private browser.
+
 ## Deliberate omissions
 
 `category_id` is left null because `task_categories` is empty on a fresh install,
