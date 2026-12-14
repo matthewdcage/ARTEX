@@ -14,8 +14,10 @@ behaviour the planner and workers actually have.
 | `build.py` | the generator, sanitiser and validator. Run `python3 docs/task-templates/build.py` to regenerate the three outputs |
 | `REPORT.md` | sanitisation verdict, the invisible-character ledger, and the per-template provenance list |
 | `install.sql` | generated INSERTs, idempotent on `nkey` |
+| `browser_mcp.py` | generator for the next row; reads `tools/list` off the browser image |
+| `browser_mcp.sql` | the deployment state a sandboxed panel cannot write for itself: the browser grants and the cached tool list. Optional, and only needed to use the templates that browse |
 
-Edit `build.py`, not the generated files.
+Edit `build.py` and `browser_mcp.py`, not the generated files.
 
 ## The 14 templates
 
@@ -161,6 +163,22 @@ file:
   discovery writes that table. To fill it without waiting, insert the tool names and
   descriptions a `tools/list` of the same image returns, with the `mcp__browser__`
   prefix the panel uses for every MCP tool.
+
+`browser_mcp.sql` in this directory does both of those at once: it grants the browser
+MCP to every agent and fills `mcp_tools_cache` from the image the runner starts. Apply
+it once the `browser` server row exists, and re-apply it after an image update or a
+rebuilt database volume:
+
+```sh
+docker exec -i artex-postgres-1 psql -U artex -d artex < docs/task-templates/browser_mcp.sql
+```
+
+It writes exactly what discovery writes, and nothing the panel would not: that table
+carries tool name and description, and the argument schema comes from the live MCP
+session when a task calls a tool. Regenerate it after a browser image change with
+`python3 docs/task-templates/browser_mcp.py artex-mcp-browser:local --
+docs/task-templates/browser_mcp.sql`, which needs Docker and refuses a description it
+cannot write as ASCII.
 
 `ARTEX_SHARED_BROWSER=true` swaps the private browser for one panel-hosted browser
 with the live view and take-over in Function -> Browser. It is the right choice for
