@@ -157,17 +157,22 @@ file:
   carrying Playwright MCP and its Chromium (see `docs/MCP-CONTAINERS.md`), and each
   run gets a private browser. `mcp_tools_cache` stays empty for that server until a
   task performs the discovery, which is why the MCP page can list no tools while
-  tasks browse fine.
+  tasks browse fine: the listing is read inside the task, and only panel-side
+  discovery writes that table. To fill it without waiting, insert the tool names and
+  descriptions a `tools/list` of the same image returns, with the `mcp__browser__`
+  prefix the panel uses for every MCP tool.
 
 `ARTEX_SHARED_BROWSER=true` swaps the private browser for one panel-hosted browser
 with the live view and take-over in Function -> Browser. It is the right choice for
 a supervised session that has to clear a CAPTCHA or an OTP. It is the wrong choice
-under concurrency: the browser carries one profile at a time, so a second run on a
-different profile restarts it and the first run's navigation dies with
+under concurrency: the browser carries one profile at a time, so any other run that
+wants a different profile, a task or a chat session alike, restarts it, and a
+navigation already in flight dies with
 `TimeoutError: browserBackend.callTool: Timeout 30000ms exceeded`. Measured on this
 deployment: 5 browser results with 3 such failures while a shared browser was
 restarting under a concurrent sweep, and 15 browser results with no failures across
-the runs that each had a private browser.
+the runs that each had a private browser. A profile directory per scope under
+`data/browser-profiles` is what a run that did get its way leaves behind.
 
 ## Deliberate omissions
 
